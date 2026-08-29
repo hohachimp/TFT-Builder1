@@ -12,6 +12,13 @@ dist
 dist-ssr
 *.local
 
+# Secrets - never commit
+.env
+.claude-agent/token.env
+
+# Riot API sample pulls - personal/local exploration only, not app data
+scripts/output/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

@@ -1,0 +1,78 @@
+{
+  "17": {
+    "setNumber": 17,
+    "setName": "Space Gods",
+    "patch": "17.9",
+    "generatedAt": "2026-08-25T00:00:00.000Z",
+    "source": {
+      "method": "manual-seed",
+      "researchedAt": "2026-08-25",
+      "note": "Initial seed written by hand during implementation. Informed by a one-time broad research pass across official Riot patch notes and general public meta discussion. Comp names, groupings, and write-ups are original and do not copy rankings, statistics, wording, or structured comp datasets from any single third-party site.",
+      "referenceCategories": [
+        "official Teamfight Tactics patch notes",
+        "general public community meta discussion"
+      ]
+    },
+    "comps": [
+      {
+        "id": "timebreaker-slowroll",
+        "name": "Timebreaker Slow-Roll",
+        "coreTraits": ["Timebreaker", "Fateweaver"],
+        "carries": ["Lulu", "Milio", "Jax"],
+        "units": [
+          { "name": "Lulu", "cost": 3, "items": ["Blue Buff", "Jeweled Gauntlet", "Rabadon's Deathcap"] },
+          { "name": "Milio", "cost": 2, "items": ["Shojin", "Ionic Spark"] },
+          { "name": "Jax", "cost": 4, "items": ["Bloodthirster", "Titan's Resolve", "Edge of Night"] }
+        ],
+        "playstyle": "Stabilize on a 1-cost/2-cost econ board, then slow-roll at level 6 to 3-star Lulu as the primary win condition. Milio's gold generation from patch 17.9 buffs makes the reroll noticeably smoother.",
+        "difficulty": "Medium"
+      },
+      {
+        "id": "conduit-mf-viktor",
+        "name": "Conduit Sharpshooters",
+        "coreTraits": ["Conduit"],
+        "carries": ["Miss Fortune", "Viktor", "Ornn"],
+        "units": [
+          { "name": "Miss Fortune", "cost": 4, "items": ["Guinsoo's Rageblade", "Infinity Edge", "Last Whisper"] },
+          { "name": "Viktor", "cost": 3, "items": ["Blue Buff", "Rabadon's Deathcap"] },
+          { "name": "Ornn", "cost": 2, "items": ["Warmog's Armor", "Sunfire Cape"] }
+        ],
+        "playstyle": "Level to 7 and slow-roll for a 3-star Miss Fortune backline carry, using Ornn as the frontline anchor. Consistently strong through mid-game with a flexible late-game item pool.",
+        "difficulty": "Medium"
+      },
+      {
+        "id": "stargazer-xayah",
+        "name": "Stargazer Fast 8",
+        "coreTraits": ["Stargazer", "Divine Duelist"],
+        "carries": ["Xayah"],
+        "units": [
+          { "name": "Xayah", "cost": 4, "items": ["Runaan's Hurricane", "Infinity Edge", "Guinsoo's Rageblade"] }
+        ],
+        "playstyle": "Play a fast-8 econ line to hit two Stargazer breakpoints early, then greed for a 2-star Xayah with strong AD itemization. Higher variance than the reroll comps but rewards clean econ management.",
+        "difficulty": "Hard"
+      },
+      {
+        "id": "shepherd-value",
+        "name": "Shepherd Mana Value",
+        "coreTraits": ["Shepherd"],
+        "carries": ["Rhaast"],
+        "units": [
+          { "name": "Rhaast", "cost": 3, "items": ["Bloodthirster", "Titan's Resolve", "Warmog's Armor"] }
+        ],
+        "playstyle": "Rose noticeably in strength after 17.9's Shepherd mana-cost reduction and Rhaast's damage-scaling rework. Plays as a durable frontline-into-carry line that can flex around whatever high-value items drop early.",
+        "difficulty": "Easy"
+      },
+      {
+        "id": "twisted-fate-gamble",
+        "name": "Twisted Fate Gold Gamble",
+        "coreTraits": ["Fateweaver"],
+        "carries": ["Twisted Fate"],
+        "units": [
+          { "name": "Twisted Fate", "cost": 1, "items": ["Guinsoo's Rageblade", "Statikk Shiv", "Infinity Edge"] }
+        ],
+        "playstyle": "A high-risk econ-swing 1-cost reroll enabled by 17.9's change making a rolled 9 always grant bonus gold. Rewards aggressive rerolling early but punishes a rolled 1 hard, so it's best played by players comfortable managing variance.",
+        "difficulty": "Hard"
+      }
+    ]
+  }
+}

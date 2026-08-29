@@ -29,6 +29,11 @@ export default [
       ...react.configs['jsx-runtime'].rules,
       ...reactHooks.configs.recommended.rules,
       'react/jsx-no-target-blank': 'off',
+      // This codebase doesn't use the prop-types package anywhere (plain JS/JSX
+      // components throughout) - runtime prop validation was never this project's
+      // convention, so enforcing it here would be inconsistent with every existing
+      // component rather than catching a real bug.
+      'react/prop-types': 'off',
       'react-refresh/only-export-components': [
         'warn',
         { allowConstantExport: true },

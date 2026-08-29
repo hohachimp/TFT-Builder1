@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   Clipboard,
+  Crown,
   Download,
   Filter,
   RotateCcw,
@@ -10,11 +11,21 @@ import {
   Trash2,
   Users,
 } from 'lucide-react'
+import SetSelector from './components/SetSelector'
+import TierList from './components/TierList'
+import AdSlot from './components/AdSlot'
+import PremiumModal from './components/PremiumModal'
+import { usePremium } from './hooks/usePremium'
 
 const DATA_URL = 'https://raw.communitydragon.org/latest/cdragon/tft/en_us.json'
 const BOARD_CELLS = 28
 const BOARD_UNIT_LIMIT = 10
-const STORAGE_KEY = 'tft-set-17-builder-comp'
+const STORAGE_KEY = 'tft-builder-comp'
+const SET_STORAGE_KEY = 'tft-selected-set-number'
+const FALLBACK_SET_NUMBER = 17
+// Below this many champions, CommunityDragon almost certainly hasn't finished rolling out
+// static data for a just-launched set yet - worth a note rather than looking broken.
+const SPARSE_SET_CHAMPION_THRESHOLD = 20
 
 const fallbackTraits = [
   { name: 'Commander', breakpoints: [1] },
@@ -112,15 +123,22 @@ function getBreakpoints(trait) {
   return []
 }
 
-function normalizeSetData(raw) {
-  const sets = raw?.sets ? Object.values(raw.sets) : []
-  const set17 =
-    raw?.sets?.['17'] ||
-    sets.find((set) => String(set.number) === '17') ||
-    sets.find((set) => set.name?.toLowerCase().includes('space gods')) ||
-    sets.at(-1)
+function getAvailableSets(raw) {
+  const entries = raw?.sets ? Object.entries(raw.sets) : []
+  return entries
+    // CommunityDragon set objects don't carry their own `.number` field - the set
+    // number only exists as the dictionary key, so fall back to that.
+    .map(([key, set]) => ({ number: Number(set.number ?? key), name: set.name }))
+    .filter((set) => Number.isFinite(set.number))
+    .sort((a, b) => b.number - a.number)
+}
 
-  const championList = Object.values(set17?.champions || {})
+function normalizeSetData(raw, setNumber) {
+  const entries = raw?.sets ? Object.entries(raw.sets) : []
+  const [resolvedKey, targetSet] =
+    (setNumber != null && entries.find(([key]) => key === String(setNumber))) || entries.at(-1) || []
+
+  const championList = Object.values(targetSet?.champions || {})
     .filter((champion) => champion.name && champion.traits?.length)
     .map((champion) => {
       const candidates = iconCandidates(champion)
@@ -135,7 +153,7 @@ function normalizeSetData(raw) {
     })
     .sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name))
 
-  const traitList = Object.values(set17?.traits || {})
+  const traitList = Object.values(targetSet?.traits || {})
     .filter((trait) => trait.name)
     .map((trait) => ({
       name: trait.name,
@@ -144,10 +162,16 @@ function normalizeSetData(raw) {
     .sort((a, b) => a.name.localeCompare(b.name))
 
   if (!championList.length || !traitList.length) {
-    throw new Error('CommunityDragon data did not include usable Set 17 data.')
+    throw new Error(`CommunityDragon data did not include usable Set ${setNumber} data.`)
   }
 
-  return { champions: championList, traits: traitList, source: 'CommunityDragon' }
+  return {
+    champions: championList,
+    traits: traitList,
+    source: 'CommunityDragon',
+    setNumber: Number(targetSet?.number ?? resolvedKey ?? setNumber),
+    setName: targetSet?.name,
+  }
 }
 
 function uniqueUnitId(champion) {
@@ -274,10 +298,15 @@ function ChampionTile({ champion, onAdd, onDragStart }) {
   )
 }
 
+function readStoredSetNumber() {
+  const stored = Number(localStorage.getItem(SET_STORAGE_KEY))
+  return Number.isFinite(stored) && stored > 0 ? stored : null
+}
+
 export default function App() {
-  const [champions, setChampions] = useState(fallbackChampions)
-  const [traits, setTraits] = useState(fallbackTraits)
-  const [source, setSource] = useState('Fallback starter data')
+  const [rawPayload, setRawPayload] = useState(null)
+  const [availableSets, setAvailableSets] = useState([])
+  const [selectedSetNumber, setSelectedSetNumber] = useState(readStoredSetNumber)
   const [loading, setLoading] = useState(true)
   const [query, setQuery] = useState('')
   const [costFilter, setCostFilter] = useState('all')
@@ -285,6 +314,8 @@ export default function App() {
   const [board, setBoard] = useState(Array(BOARD_CELLS).fill(null))
   const [bench, setBench] = useState([])
   const [copied, setCopied] = useState(false)
+  const [showPremiumModal, setShowPremiumModal] = useState(false)
+  const { isPremium } = usePremium()
 
   useEffect(() => {
     let active = true
@@ -293,19 +324,11 @@ export default function App() {
       try {
         const response = await fetch(DATA_URL)
         if (!response.ok) throw new Error(`Data request failed: ${response.status}`)
-        const data = normalizeSetData(await response.json())
-        if (active) {
-          setChampions(data.champions)
-          setTraits(data.traits)
-          setSource(data.source)
-        }
+        const data = await response.json()
+        if (active) setRawPayload(data)
       } catch (error) {
         console.warn(error)
-        if (active) {
-          setChampions(fallbackChampions)
-          setTraits(fallbackTraits)
-          setSource('Fallback starter data')
-        }
+        if (active) setRawPayload(null)
       } finally {
         if (active) setLoading(false)
       }
@@ -316,6 +339,37 @@ export default function App() {
       active = false
     }
   }, [])
+
+  useEffect(() => {
+    const sets = getAvailableSets(rawPayload)
+    setAvailableSets(sets)
+
+    setSelectedSetNumber((current) => {
+      if (sets.length) {
+        if (current && sets.some((set) => set.number === current)) return current
+        return sets[0].number
+      }
+      // CommunityDragon data isn't available (offline/blocked/errored) - still let the
+      // rest of the app (tier list, board) work against a sane default set number.
+      return current ?? FALLBACK_SET_NUMBER
+    })
+  }, [rawPayload])
+
+  useEffect(() => {
+    if (selectedSetNumber == null) return
+    localStorage.setItem(SET_STORAGE_KEY, String(selectedSetNumber))
+  }, [selectedSetNumber])
+
+  const { champions, traits, source, setName } = useMemo(() => {
+    if (rawPayload && selectedSetNumber != null) {
+      try {
+        return normalizeSetData(rawPayload, selectedSetNumber)
+      } catch (error) {
+        console.warn(error)
+      }
+    }
+    return { champions: fallbackChampions, traits: fallbackTraits, source: 'Fallback starter data' }
+  }, [rawPayload, selectedSetNumber])
 
   const traitOptions = useMemo(() => traits.map((trait) => trait.name), [traits])
 
@@ -491,7 +545,7 @@ export default function App() {
     const traitsText = traitCounts
       .map((trait) => `${trait.name}: ${trait.count}${trait.active ? ` (${trait.active})` : ''}`)
       .join(', ') || 'None'
-    const summary = `TFT Set 17 Builder\nBoard:\n${boardNames}\nBench: ${benchNames}\nTraits: ${traitsText}\nBoard units: ${boardUnits.length}/${BOARD_UNIT_LIMIT}\nSaved units: ${selectedUnits.length}\nCost: ${totalCost}`
+    const summary = `TFT Set ${selectedSetNumber ?? '?'} Builder\nBoard:\n${boardNames}\nBench: ${benchNames}\nTraits: ${traitsText}\nBoard units: ${boardUnits.length}/${BOARD_UNIT_LIMIT}\nSaved units: ${selectedUnits.length}\nCost: ${totalCost}`
 
     await navigator.clipboard.writeText(summary)
     setCopied(true)
@@ -505,31 +559,44 @@ export default function App() {
           <div>
             <div className="mb-1 inline-flex items-center gap-2 rounded-md border border-cyan-300/30 bg-cyan-300/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-cyan-100">
               <Sparkles className="h-4 w-4" />
-              Space Gods
+              {setName || `Set ${selectedSetNumber ?? '?'}`}
             </div>
-            <h1 className="text-2xl font-black text-white sm:text-3xl">TFT Set 17 Builder</h1>
+            <h1 className="text-2xl font-black text-white sm:text-3xl">
+              TFT Set {selectedSetNumber ?? '?'} Builder
+            </h1>
             <p className="mt-1 max-w-2xl text-xs text-slate-300 sm:text-sm">
-              Plan a Space Gods comp, track active traits, and save your board in this
-              beginner-friendly builder.
+              Plan a comp, track active traits, and save your board in this beginner-friendly
+              builder.
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:flex">
-            <Button onClick={saveComp}>
-              <Save className="h-4 w-4" />
-              Save
-            </Button>
-            <Button onClick={loadComp} variant="quiet">
-              <Download className="h-4 w-4" />
-              Load
-            </Button>
-            <Button onClick={copySummary} variant="quiet">
-              <Clipboard className="h-4 w-4" />
-              {copied ? 'Copied' : 'Copy'}
-            </Button>
-            <Button onClick={clearComp} variant="danger">
-              <RotateCcw className="h-4 w-4" />
-              Clear
-            </Button>
+          <div className="flex flex-col items-stretch gap-2 sm:items-end">
+            <SetSelector
+              onChange={setSelectedSetNumber}
+              selectedSetNumber={selectedSetNumber}
+              sets={availableSets}
+            />
+            <div className="grid grid-cols-2 gap-2 sm:flex">
+              <Button onClick={saveComp}>
+                <Save className="h-4 w-4" />
+                Save
+              </Button>
+              <Button onClick={loadComp} variant="quiet">
+                <Download className="h-4 w-4" />
+                Load
+              </Button>
+              <Button onClick={copySummary} variant="quiet">
+                <Clipboard className="h-4 w-4" />
+                {copied ? 'Copied' : 'Copy'}
+              </Button>
+              <Button onClick={clearComp} variant="danger">
+                <RotateCcw className="h-4 w-4" />
+                Clear
+              </Button>
+              <Button onClick={() => setShowPremiumModal(true)} variant="quiet">
+                <Crown className="h-4 w-4" />
+                {isPremium ? 'Premium' : 'Go Premium'}
+              </Button>
+            </div>
           </div>
         </header>
 
@@ -662,6 +729,14 @@ export default function App() {
                   </span>
                 </div>
 
+                {source === 'CommunityDragon' && champions.length < SPARSE_SET_CHAMPION_THRESHOLD ? (
+                  <div className="mb-2 rounded-md border border-amber-300/20 bg-amber-300/5 p-2 text-[11px] text-amber-100">
+                    Champion data for this set is still rolling out from Riot - only{' '}
+                    {champions.length} champion{champions.length === 1 ? '' : 's'} are available
+                    right now. Check back over the next few days for the full roster.
+                  </div>
+                ) : null}
+
                 <div className="grid max-h-[260px] grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-2 overflow-y-auto pr-1 sm:grid-cols-[repeat(auto-fill,minmax(50px,1fr))]">
                   {filteredChampions.map((champion) => (
                     <ChampionTile
@@ -723,9 +798,25 @@ export default function App() {
                 )}
               </CardContent>
             </Card>
+
+            <Card>
+              <CardContent className="p-3">
+                <div className="mb-2 flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-cyan-200" />
+                  <h2 className="text-lg font-bold text-white">Best Builds</h2>
+                </div>
+                {selectedSetNumber != null ? (
+                  <TierList setNumber={selectedSetNumber} />
+                ) : null}
+              </CardContent>
+            </Card>
+
+            <AdSlot />
           </aside>
         </section>
       </div>
+
+      {showPremiumModal ? <PremiumModal onClose={() => setShowPremiumModal(false)} /> : null}
     </main>
   )
 }
